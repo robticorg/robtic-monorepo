@@ -10,6 +10,9 @@ jobs:
     uses: robticorg/robtic-actions/.github/workflows/bun-ci.yml@main
     with:
       commit-msg: ${{ github.event.head_commit.message || github.event.pull_request.title }}
-      typescript-check: "bun typecheck"
+      # The shared workflow's own check is a plain `bunx tsc --noEmit` (true/false); this repo checks with its own
+      # config instead, and has no root build (Docker builds each app in Deploy).
+      typescript-check: false
+      build-command: "bun run typecheck"
     secrets:
       DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_CI }}
