@@ -1,0 +1,8 @@
+/* The deleted-messages page: on phones the summary leaves the bar (it would squeeze the channel name) for its own line. */
+.deleted-sub { display: none; padding: 10px 16px 0; margin: 0; font-size: 13px; opacity: 0.75; }
+.deleted-note { padding: 12px 16px; margin: 0; }
+@media (max-width: 640px) {
+    .deleted-bar .bar-topic, .deleted-bar .bar-divider { display: none; }
+    .deleted-bar .transcript-bar-title h1 { overflow: visible; text-overflow: clip; }
+    .deleted-sub { display: block; }
+}

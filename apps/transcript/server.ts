@@ -1,7 +1,7 @@
 // Settings from the admin console (the bot's database) before the transcript source reads MONGODB_URI.
 import '@robo/config/remote';
 import { join } from 'node:path';
-import { BASE } from './base';
+import { BASE, DELETED_BASE } from './base';
 import { findTranscript } from './src/source';
 
 // Production: the built page (dist/, from `bun run build` with the same TRANSCRIPT_BASE_PATH) and the transcript API,
@@ -11,6 +11,7 @@ const PORT = Number(process.env.TRANSCRIPT_PORT ?? 5180);
 const DIST = join(import.meta.dir, 'dist');
 const ID = /^[A-Za-z0-9_]+$/;
 const SAMPLE = /^(tr_showcase|tr_mock\d+)$/;
+const DELETED_ID = /^dl_[a-z2-9]{32}$|^dl_mock1$/;
 const page = () => new Response(Bun.file(join(DIST, 'index.html')), { headers: { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex' } });
 
 Bun.serve({
@@ -18,6 +19,8 @@ Bun.serve({
     async fetch(req) {
         const { pathname } = new URL(req.url);
         if (pathname === '/health') return Response.json({ ok: true });
+        // A bulk delete's page: only the page here; its data comes from the dashboard's API (admins only).
+        if (pathname.startsWith(`${DELETED_BASE}/`)) return DELETED_ID.test(pathname.slice(DELETED_BASE.length + 1).replace(/\/$/, '')) ? page() : new Response('Not found', { status: 404 });
         if (!pathname.startsWith(`${BASE}/`)) return new Response('Not found', { status: 404 });
         const rest = pathname.slice(BASE.length + 1);
         // Only the built-in samples are served here. Real transcripts come from the dashboard's API, which checks who is
