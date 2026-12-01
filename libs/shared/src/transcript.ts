@@ -226,6 +226,10 @@ export interface DeletedMessagesDoc {
     count: number;
     /** Of those, how many Robtic System had no copy of. */
     missing: number;
+    /** Their ids (at most 100). */
+    missingIds?: string[];
+    /** Trimmed to fit (edit history, reactions or long text cut). */
+    truncated?: boolean;
     users: Record<string, TranscriptUser>;
     /** Oldest first. */
     messages: TranscriptMessageView[];
