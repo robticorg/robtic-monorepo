@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { DeletedMessagesDoc } from '@robo/shared';
 import { Copyright, ImageViewerProvider, LOGO_DATA_URI, SafeImage, TranscriptMessages, useLocale } from '@robo/transcript';
 import { asTranscriptDoc } from './deleted-doc';
+import './deleted.css';
 
 // robtic.org/discord/deleted/<id>: what one bulk delete removed (Robtic System's log). Same bar and message list as a
 // transcript; never public (the dashboard's API lets only the server's administrators in), so no share and no export.
@@ -98,7 +99,7 @@ export function DeletedPage({ id }: { id: string }) {
     return (
         <ImageViewerProvider>
             <div className="transcript-shell" dir="ltr">
-                <header className="transcript-bar">
+                <header className="transcript-bar deleted-bar">
                     <div className="transcript-bar-title" title={doc.guild.name ?? undefined}>
                         <SafeImage className="bar-guild-icon" src={doc.guild.iconUrl} alt={doc.guild.name ?? ''} fallback={LOGO_DATA_URI} />
                         <h1>#{doc.channel.name ?? '—'}</h1>
@@ -112,9 +113,10 @@ export function DeletedPage({ id }: { id: string }) {
                     </div>
                 </header>
 
+                <p className="deleted-sub" dir="auto">{topic}</p>
                 <main className="transcript-main">
                     {doc.missing > 0 && (
-                        <p className="state" dir="auto" style={{ padding: '12px 16px', margin: 0 }}>
+                        <p className="state deleted-note" dir="auto">
                             {ar
                                 ? `${doc.missing} من الرسائل لم تكن محفوظة (أقدم من 3 أيام، أو أُرسلت والبوت متوقف).`
                                 : `${doc.missing} of the messages weren’t saved (older than 3 days, or sent while the bot was down).`}
