@@ -1,19 +1,11 @@
-import { Interaction, MessageFlags } from "discord.js";
+import { BaseMessageOptions, Interaction, MessageFlags } from "discord.js";
 import { Logger } from "@robo/logger";
-
-/**
- * Utility functions to safely interact with Discord interactions.
- * Handles all combinations of deferred / replied / repliable states.
- */
+import { JsonValue } from "@/types";
 
 export class InteractionUtils {
-    /**
-     * Ensures the interaction is safely replied to (either via reply or editReply).
-     * Automatically handles deferred, replied, and repliable interactions.
-     */
     static async safeReply(
         interaction: Interaction,
-        content: string,
+        content: JsonValue,
         ephemeral = true
     ): Promise<void> {
         try {
@@ -55,5 +47,35 @@ export class InteractionUtils {
         } catch (err) {
             Logger.error("[InteractionUtils.safeDefer] Error:", err);
         }
-    }   
+    }
+
+    /// Same reply/followUp/editReply branching as safeReply, but accepts a full
+    /// message payload (content/embeds/components/flags) instead of a plain string.
+    static async safeReplyPayload(
+        interaction: Interaction,
+        payload: BaseMessageOptions & { flags?: MessageFlags.IsComponentsV2 },
+        ephemeral = true
+    ): Promise<void> {
+        try {
+            if (!interaction.isRepliable()) return;
+
+            const flags = ephemeral
+                ? (payload.flags ? (payload.flags | MessageFlags.Ephemeral) : MessageFlags.Ephemeral)
+                : payload.flags;
+
+            if (interaction.replied) {
+                await interaction.followUp({ ...payload, flags });
+                return;
+            }
+
+            if (interaction.deferred) {
+                await interaction.editReply({ ...payload });
+                return;
+            }
+
+            await interaction.reply({ ...payload, flags });
+        } catch (err) {
+            Logger.error("[InteractionUtils.safeReplyPayload] Error:", err);
+        }
+    }
 }
