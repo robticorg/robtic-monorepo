@@ -207,3 +207,29 @@ const IMAGE_EXTENSIONS = /\.(png|jpe?g|gif|webp|bmp|avif|heic|svg)$/i;
 /** Image detection from content type, falling back to the file name. */
 export const isImageAttachment = (contentType: string | null | undefined, filename: string): boolean =>
     contentType ? contentType.toLowerCase().startsWith('image/') : IMAGE_EXTENSIONS.test(filename);
+
+/* ---- deleted messages (Robtic System's bulk delete log: robtic.org/discord/deleted/<id>) ---- */
+
+export const DELETED_FORMAT = 'robtic.deleted.v1';
+
+/**
+ * What a bulk delete removed, from Robtic System (its libs/types/src/deleted-messages.ts; robtic-discord passes it on
+ * after checking the viewer administers the server). Same message format as a transcript.
+ */
+export interface DeletedMessagesDoc {
+    format: typeof DELETED_FORMAT;
+    id: string;
+    generatedAt: string;
+    guild: { id: string; name: string | null; iconUrl: string | null };
+    channel: { id: string; name: string | null };
+    /** Messages the purge removed (Discord's count). */
+    count: number;
+    /** Of those, how many Robtic System had no copy of. */
+    missing: number;
+    users: Record<string, TranscriptUser>;
+    /** Oldest first. */
+    messages: TranscriptMessageView[];
+    /** Who purged, and when. */
+    by?: { id: string; name: string } | null;
+    at?: string;
+}

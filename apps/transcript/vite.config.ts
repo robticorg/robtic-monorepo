@@ -1,5 +1,5 @@
 import { defineConfig, type Plugin } from 'vite';
-import { BASE } from './base';
+import { BASE, DELETED_BASE } from './base';
 import { findTranscript } from './src/source';
 
 /**
@@ -12,6 +12,8 @@ const api = (): Plugin => ({
     configureServer(server) {
         server.middlewares.use(async (req, res, next) => {
             const url = req.originalUrl ?? req.url ?? '';
+            // A bulk delete's page (its own path) is the same app: serve the page, the browser keeps its address.
+            if (url.startsWith(`${DELETED_BASE}/`) && !url.includes('.')) { req.url = `${BASE}/`; return next(); }
             const m = url.startsWith(`${BASE}/api/`) ? /^([A-Za-z0-9_]+)$/.exec(url.slice(BASE.length + 5)) : null;
             if (!m) return next();
             const doc = await findTranscript(m[1]!).catch(() => null);
