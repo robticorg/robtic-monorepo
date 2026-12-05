@@ -1230,7 +1230,7 @@ export const defaultAnswersDesign = (): MessageDesign => ({
     content: '',
     embed: { color: '#1793ff', author: '', title: `${EDIT} Answers`, url: '', description: '{answers}', fields: [], thumbnail: '', image: '', footer: '' },
     accent: '#1793ff',
-    blocks: [{ id: panelId('t'), type: 'text', content: `### ${EDIT} Answers\n{answers}` }],
+    blocks: [{ id: panelId('t'), type: 'text', content: `### ${EDIT} Answers\n{answers}` }, { id: SLOT_ID, type: 'slot' }],
 });
 
 export const defaultAnswers = (): TicketAnswers => ({ inTicket: true, design: defaultAnswersDesign() });
@@ -1249,6 +1249,7 @@ export const defaultStaffAlert = (): TicketStaffAlert => ({
             { id: panelId('t'), type: 'text', content: `### ${BELL} New ticket #{number}\n{user} opened {channel} · {option}` },
             { id: panelId('s'), type: 'separator', divider: true, spacing: 1 },
             { id: panelId('t'), type: 'text', content: '{answers}' },
+            { id: SLOT_ID, type: 'slot' },
         ],
     },
 });
@@ -1364,7 +1365,7 @@ export const defaultDmTranscript = (): TranscriptMessage => ({
         content: '',
         embed: OLD_DM_TRANSCRIPT.design.embed,
         accent: '#1793ff',
-        blocks: [{ id: 't', type: 'text', content: `### ${DOC} Your ticket transcript\nHere is the transcript of your ticket **#{number}** in **{server}** ({channel}).\nOpen it any time with the button below.` }],
+        blocks: [{ id: 't', type: 'text', content: `### ${DOC} Your ticket transcript\nHere is the transcript of your ticket **#{number}** in **{server}** ({channel}).\nOpen it any time with the button below.` }, { id: SLOT_ID, type: 'slot' }],
     },
 });
 
@@ -1376,7 +1377,7 @@ export const defaultTranscriptPost = (): TranscriptMessage => ({
         content: '',
         embed: OLD_TRANSCRIPT_POST.design.embed,
         accent: '#1793ff',
-        blocks: [{ id: 't', type: 'text', content: `### ${DOC} Ticket #{number}\nThe transcript of **#{channel}**.` }],
+        blocks: [{ id: 't', type: 'text', content: `### ${DOC} Ticket #{number}\nThe transcript of **#{channel}**.` }, { id: SLOT_ID, type: 'slot' }],
     },
 });
 
