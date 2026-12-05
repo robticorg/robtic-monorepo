@@ -6,10 +6,11 @@ const qa = (n: number, len = 20) => Array.from({ length: n }, (_, i) => ({ quest
 const embedText = (e: Record<string, unknown>) => JSON.stringify([e.title, e.description, e.fields, e.footer, e.author]).length;
 
 describe("answers inside the welcome message", () => {
-    test("off by default, and kept when saved", () => {
+    test("off by default; a saved one becomes an extra embed of the welcome message", () => {
         expect(newTicketOption().answers?.inWelcome).toBe(false);
         const o = normalizeTicketSettings({ panels: [{ ...newTicketPanel(), options: [{ ...newTicketOption(), answers: { inTicket: true, inWelcome: true, design: null } }] }] }).panels[0]!.options[0]!;
-        expect(o.answers?.inWelcome).toBe(true);
+        expect(o.answers?.inWelcome).toBe(false);
+        expect(o.welcome.embeds?.[0]?.description).toBe("{answers}");
     });
     test("an embed welcome gets the answers as a second embed, above the controls", () => {
         const o = { ...newTicketOption(), questions: [{ label: "Q" }] as never, answers: { inTicket: true, inWelcome: true, design: null } };

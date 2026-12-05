@@ -439,10 +439,15 @@ export interface MessageDesign {
     /** Embed only: plain text above the embed (mentions ping here, e.g. {user} or {support}). */
     content: string;
     embed: PanelEmbed;
+    /** Embed only: more embeds after the first one, in the same message (Discord allows 10 in all). */
+    embeds?: PanelEmbed[];
     /** Components only: the container's accent colour (null: none). */
     accent: string | null;
     blocks: MessageBlock[];
 }
+
+/** Embeds in one message, the first one included (Discord's limit). */
+export const MAX_EMBEDS = 10;
 
 export const SLOT_ID = 'slot';
 
@@ -1540,7 +1545,20 @@ function normalizeStaffAlert(x: unknown): TicketStaffAlert {
     return { ...d, ...(o as Partial<TicketStaffAlert>), enabled: o.enabled === true, channelId: (o.channelId as string | null | undefined) ?? null, roleIds: arr(o.roleIds), design: (o.design as MessageDesign | undefined) ?? d.design };
 }
 
+/** Answers kept "inside the welcome message" (2026-12-05): now simply an extra embed of the welcome message. */
+function answersIntoWelcome(o: TicketOption): TicketOption {
+    const a = o.answers;
+    if (!a?.inWelcome) return o;
+    if (o.welcome.format !== 'embed') return { ...o, answers: { ...a, inWelcome: false } };
+    const embed = a.design?.format === 'embed' ? a.design.embed : { color: '#1793ff', author: '', title: '', url: '', description: '{answers}', fields: [], thumbnail: '', image: '', footer: '' };
+    return { ...o, welcome: { ...o.welcome, embeds: [...(o.welcome.embeds ?? []), embed] }, answers: { ...a, inWelcome: false, inTicket: false } };
+}
+
 function normalizeOption(x: unknown, askReason: boolean, was: ItemPlacement): TicketOption {
+    return answersIntoWelcome(normalizeOptionFields(x, askReason, was));
+}
+
+function normalizeOptionFields(x: unknown, askReason: boolean, was: ItemPlacement): TicketOption {
     const o = obj(x);
     const d = newTicketOption(String(o.label ?? 'Support'));
     return {
@@ -1775,6 +1793,7 @@ function messageErrors(m: MessageDesign, where: string): string[] {
         if (blank(e.title) && blank(e.description) && blank(e.image) && !e.fields.length) out.push(`${where}: the embed is empty. Give it a title or a description.`);
         if (e.description.length > PANEL_LIMITS.embedDescription) out.push(`${where}: the description is over ${PANEL_LIMITS.embedDescription} characters.`);
         if (m.content.length > TICKET_LIMITS.content) out.push(`${where}: the text above the embed is over ${TICKET_LIMITS.content} characters.`);
+        if (1 + (m.embeds?.length ?? 0) > MAX_EMBEDS) out.push(`${where}: up to ${MAX_EMBEDS} embeds in one message.`);
     } else {
         const slots = m.blocks.filter((b) => b.type === 'slot').length;
         if (slots !== 1) out.push(`${where}: the buttons block must be there exactly once.`);
