@@ -340,6 +340,8 @@ export const TICKET_LIMITS = {
     questions: 5,
     question: 45,
     answer: 4000,
+    /** A plain text block in the form. */
+    plainText: 2000,
     /** A menu question: 25 choices; radio buttons and checkboxes: 10. */
     choices: 25,
     groupChoices: 10,
@@ -642,8 +644,14 @@ export const QUESTION_KINDS = [
     ['user', 'Member', 'Pick a member of the server.'],
     ['role', 'Role', 'Pick a role.'],
     ['file', 'File upload', 'Upload files or pictures.'],
+    ['channel', 'Channel', 'Pick a channel of the server.'],
+    ['text', 'Plain text', 'Text shown in the form. Nothing to answer.'],
 ] as const;
 export type QuestionKind = (typeof QUESTION_KINDS)[number][0];
+/** Parts of a form that ask nothing (plain text): no answer, and not counted in {answer:N}. */
+export const ANSWERLESS_KINDS: readonly QuestionKind[] = ['text'];
+/** The questions that get an answer, in order: what {answer:1}… count. */
+export const answerable = <T extends { kind?: QuestionKind }>(qs: readonly T[]): T[] => qs.filter((q) => !q.kind || !ANSWERLESS_KINDS.includes(q.kind));
 export const CHOICE_KINDS: readonly QuestionKind[] = ['select', 'radio', 'checkboxes'];
 export const TEXT_QUESTION_KINDS: readonly QuestionKind[] = ['short', 'paragraph'];
 
@@ -1332,6 +1340,8 @@ export const newQuestion = (kind: QuestionKind = 'paragraph'): TicketQuestion =>
         case 'user': return { ...base, label: 'Which member?', min: 1, max: 1 };
         case 'role': return { ...base, label: 'Which role?', min: 1, max: 1 };
         case 'file': return { ...base, label: 'Screenshots', required: false, min: 0, max: 3 };
+        case 'channel': return { ...base, label: 'Which channel?', min: 1, max: 1 };
+        case 'text': return { ...base, label: 'Before you start', description: 'Please read the rules before opening a ticket.', required: false, min: 0, max: 1 };
     }
 };
 
@@ -1687,7 +1697,8 @@ export function placeSource(g: TicketGeneral, p: TicketPanel | null, o: TicketOp
 export type VariableContext = 'panel' | 'ticket' | 'closed' | 'notice' | 'come' | 'sleep' | 'dm' | 'answers' | 'alert';
 
 /** The answer variables, for an option's questions (none: no answer variables). */
-export function answerVariables(questions: readonly { label: string }[]): [string, string][] {
+export function answerVariables(all: readonly { label: string; kind?: QuestionKind }[]): [string, string][] {
+    const questions = answerable(all);
     if (!questions.length) return [];
     return [
         ['{answers}', 'Every question with its answer'],
@@ -1699,7 +1710,7 @@ export function answerVariables(questions: readonly { label: string }[]): [strin
 }
 
 /** The words a message can use; the bot fills them in. */
-export function ticketVariables(ctx: VariableContext, questions: readonly { label: string }[] = []): readonly (readonly [string, string])[] {
+export function ticketVariables(ctx: VariableContext, questions: readonly { label: string; kind?: QuestionKind }[] = []): readonly (readonly [string, string])[] {
     const server: [string, string] = ['{server}', 'The server’s name'];
     if (ctx === 'panel') return [server];
     const ticket: [string, string][] = [
@@ -1810,6 +1821,11 @@ function messageErrors(m: MessageDesign, where: string): string[] {
 function questionErrors(q: TicketQuestion, name: string): string[] {
     const out: string[] = [];
     const title = `${name}, “${q.label || 'question'}”`;
+    if (q.kind === 'text') {
+        if (q.label.length > TICKET_LIMITS.question) out.push(`${title}: the heading is over ${TICKET_LIMITS.question} characters.`);
+        if (blank(q.description) || q.description.length > TICKET_LIMITS.plainText) out.push(`${name}: plain text needs its text (up to ${TICKET_LIMITS.plainText.toLocaleString('en')} characters).`);
+        return out;
+    }
     if (blank(q.label) || q.label.length > TICKET_LIMITS.question) out.push(`${name}: each question needs a title up to ${TICKET_LIMITS.question} characters.`);
     if (q.description.length > TICKET_LIMITS.description) out.push(`${title}: the description is over ${TICKET_LIMITS.description} characters.`);
     if (CHOICE_KINDS.includes(q.kind)) {

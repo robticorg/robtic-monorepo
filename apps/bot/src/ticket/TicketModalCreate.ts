@@ -40,6 +40,11 @@ function questionPart(q: TicketQuestion): Label {
             return label(q, { type: 23, custom_id: id });
         case "file":
             return label(q, { type: 19, custom_id: id, min_values: q.required ? 1 : 0, max_values: Math.min(Math.max(1, q.max), 10), required: q.required });
+        case "channel":
+            return label(q, { type: ComponentType.ChannelSelect, custom_id: id, ...picks, ...hint });
+        case "text":
+            // Plain text: a text block of its own (no label, nothing to answer).
+            return { type: 10, content: cut([q.label.trim() ? `### ${q.label.trim()}` : "", q.description.trim()].filter(Boolean).join("\n"), 4000) || "​" } as unknown as Label;
     }
 }
 
@@ -66,6 +71,8 @@ export function answerOf(q: TicketQuestion, i: ModalSubmitInteraction, locale: L
             case "user": return [...(f.getSelectedUsers(q.id)?.keys() ?? [])].map((id) => `<@${id}>`).join(" ");
             case "role": return [...(f.getSelectedRoles(q.id)?.keys() ?? [])].map((id) => `<@&${id}>`).join(" ");
             case "file": return [...(f.getUploadedFiles(q.id)?.values() ?? [])].map((a) => a.url).join("\n");
+            case "channel": return [...(f.getSelectedChannels(q.id)?.keys() ?? [])].map((id) => `<#${id}>`).join(" ");
+            case "text": return "";
         }
     } catch {
         return "";
