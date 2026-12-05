@@ -1,5 +1,5 @@
 import type { Guild, GuildMember } from "discord.js";
-import { t, type Locale, type MessageKey, type TicketAction, type TicketCome, type TicketOption, type TicketPanel, type TicketSleep } from "@robo/shared";
+import { t, type Locale, type MessageKey, type TicketAction, type TicketAnswers, type TicketCome, type TicketOption, type TicketPanel, type TicketSleep } from "@robo/shared";
 import { button, emojiOf, fill, renderMessage, slotRows, type Payload, type Row, type SlotItem, type Vars } from "@/lib/messagePayload";
 import { controlRows } from "@/Permissions/buttons";
 import { IDS, type TicketContext } from "./types";
@@ -57,6 +57,33 @@ export async function varsOf(guild: Guild, ctx: TicketContext): Promise<Vars> {
 /** The welcome message: the option's design with its controls; it pings the owner and the support roles only. */
 export function welcomePayload(option: TicketOption, vars: Vars, ownerId: string): Payload {
     return renderMessage(option.welcome, vars, controlRows(option.controls, false), { users: [ownerId], roles: option.supportRoleIds });
+}
+
+/** One answer as the form gave it. */
+export interface FormAnswer { question: string; answer: string }
+
+const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, Math.max(0, n - 1))}…` : s);
+
+/**
+ * The answer variables: {answers} (every question and answer), {answer:1}…{answer:5}, {question:1}…{question:5}.
+ * Long answers are shortened (the full ones stay in the database and the transcript); messages also cut text to fit.
+ */
+export function answerVars(answers: readonly FormAnswer[]): Vars {
+    const list = answers.slice(0, 5);
+    const each = list.length ? Math.floor(3000 / list.length) : 0;
+    const vars: Vars = {
+        answers: list.map((a) => `**${cut(a.question || "?", 200)}**\n> ${cut(a.answer || "—", Math.max(50, each - Math.min(a.question.length, 200) - 10)).replace(/\n/g, "\n> ")}`).join("\n"),
+    };
+    for (let i = 0; i < 5; i++) {
+        vars[`answer:${i + 1}`] = list[i] ? cut(list[i]!.answer, 1000) : "";
+        vars[`question:${i + 1}`] = list[i] ? cut(list[i]!.question, 200) : "";
+    }
+    return vars;
+}
+
+/** The answers message: the option's design, or Robtic's built-in look when it has none (design null). */
+export function answersMessage(a: TicketAnswers, vars: Vars, answers: readonly FormAnswer[], locale: Locale, ownerId: string): Payload {
+    return a.design ? renderMessage(a.design, vars, [], { parse: [] }) : answersPayload(locale, ownerId, [...answers]);
 }
 
 export function answersPayload(locale: Locale, ownerId: string, answers: { question: string; answer: string }[]): Payload {
