@@ -51,3 +51,23 @@ describe("answers message", () => {
         expect(JSON.stringify(p.components)).toContain("Question 1");
     });
 });
+
+describe("review fixes", () => {
+    test("an embed never goes over Discord's 6,000-character total", () => {
+        const d = simpleDesign("{answers}");
+        d.embed.title = "{question:1}";
+        d.embed.fields = [1, 2, 3, 4, 5].map((i) => ({ id: `f${i}`, name: `{question:${i}}`, value: `{answer:${i}}`, inline: false }));
+        const e = renderMessage(d, answerVars(qa(5, 4000)), []).embeds![0] as { title?: string; description?: string; fields?: { name: string; value: string }[] };
+        const total = (e.title ?? "").length + (e.description ?? "").length + (e.fields ?? []).reduce((n, f) => n + f.name.length + f.value.length, 0);
+        expect(total).toBeLessThanOrEqual(6000);
+    });
+    test("an embed description that fills in empty is left out", () => {
+        const e = renderMessage(simpleDesign("{answers}"), answerVars([]), []).embeds![0] as { description?: string };
+        expect(e.description).toBeUndefined();
+    });
+    test("a broken saved answers design falls back to the built-in look instead of throwing", () => {
+        const broken = { inTicket: true, design: { format: "components" } as unknown as MessageDesign };
+        const p = answersMessage(broken, answerVars(qa(1)), qa(1), "en", "1");
+        expect(p.embeds?.length).toBe(1);
+    });
+});

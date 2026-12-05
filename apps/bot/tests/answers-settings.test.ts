@@ -58,3 +58,10 @@ describe("transcript defaults", () => {
         expect(normalizeTicketSettings({ general: { transcriptPost: mine } }).general.transcriptPost.text).toBe("Transcript: {link}");
     });
 });
+
+describe("transcript defaults saved before the icon emojis", () => {
+    test("a server that saved the 📄 default also switches to Components", () => {
+        const paper = JSON.parse(JSON.stringify(OLD_TRANSCRIPT_POST).replaceAll("<:document:1578768158175789267>", "📄"));
+        expect(normalizeTicketSettings({ general: { transcriptPost: paper } }).general.transcriptPost.design.format).toBe("components");
+    });
+});

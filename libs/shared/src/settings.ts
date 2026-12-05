@@ -1382,13 +1382,17 @@ export const defaultTranscriptPost = (): TranscriptMessage => ({
 });
 
 /** Older documents kept the DM as a bare design: that becomes the design style, file and button on. */
-function normalizeTranscriptMessage(x: unknown, d: TranscriptMessage, old: TranscriptMessage): TranscriptMessage {
+/** The same defaults as saved before the app's icon emojis (2026-11-16 to 2026-12-05): 📄 in place of the icon. */
+const paperOf = (m: TranscriptMessage): TranscriptMessage => JSON.parse(JSON.stringify(m).replaceAll('<:document:1578768158175789267>', '📄')) as TranscriptMessage;
+
+function normalizeTranscriptMessage(x: unknown, d: TranscriptMessage, oldDefault: TranscriptMessage): TranscriptMessage {
     const o = obj(x);
     if (typeof o.format === 'string') return { ...d, style: 'design', design: o as unknown as MessageDesign };
     if (!o.style) return d;
     const value = { ...d, ...(o as Partial<TranscriptMessage>), button: { ...d.button, ...obj(o.button) } };
     // Never changed from the old default: the new (Components) default. Anything the owner changed stays.
-    return sameJson({ ...old, ...(o as Partial<TranscriptMessage>), button: { ...old.button, ...obj(o.button) } }, old) ? d : value;
+    const untouched = [oldDefault, paperOf(oldDefault)].some((old) => sameJson({ ...old, ...(o as Partial<TranscriptMessage>), button: { ...old.button, ...obj(o.button) } }, old));
+    return untouched ? d : value;
 }
 
 function sameJson(a: unknown, b: unknown): boolean {

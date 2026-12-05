@@ -83,7 +83,9 @@ export function answerVars(answers: readonly FormAnswer[]): Vars {
 
 /** The answers message: the option's design, or Robtic's built-in look when it has none (design null). */
 export function answersMessage(a: TicketAnswers, vars: Vars, answers: readonly FormAnswer[], locale: Locale, ownerId: string): Payload {
-    return a.design ? renderMessage(a.design, vars, [], { parse: [] }) : answersPayload(locale, ownerId, [...answers]);
+    if (!a.design) return answersPayload(locale, ownerId, [...answers]);
+    // A saved design that can't be read (damaged document) must never stop a ticket opening: the built-in look then.
+    try { return renderMessage(a.design, vars, [], { parse: [] }); } catch { return answersPayload(locale, ownerId, [...answers]); }
 }
 
 export function answersPayload(locale: Locale, ownerId: string, answers: { question: string; answer: string }[]): Payload {

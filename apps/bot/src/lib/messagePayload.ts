@@ -104,22 +104,30 @@ class Files {
 
 const hex = (c: string | null) => (c ? parseInt(c.slice(1), 16) : undefined);
 
+/** Discord's limit for all text in one embed (title, description, fields, footer, author). */
+const EMBED_TEXT = 6000;
+
 function embedJson(e: PanelEmbed, vars: Vars, files: Files): Record<string, unknown> {
+    // Each part is filled first, then cut to its own limit and to what's left of the embed's total; a part that comes
+    // out empty (an answer that isn't there) is left out.
+    let room = EMBED_TEXT;
+    const take = (raw: string, max: number) => { const s = fill(raw, vars).slice(0, Math.max(0, Math.min(max, room))); room -= s.length; return s; };
+    const title = take(e.title, 256);
+    const description = take(e.description, 4096);
+    const author = take(e.author, 256);
+    const footer = take(e.footer, 2048);
+    const fields = e.fields.slice(0, 25).map((f) => ({ name: take(f.name, 256), value: take(f.value, 1024), inline: f.inline }))
+        .filter((f) => f.name.trim() || f.value.trim()).map((f) => ({ ...f, name: f.name || "​", value: f.value || "​" }));
     return {
-        ...(e.title.trim() ? { title: fill(e.title, vars).slice(0, 256) } : {}),
+        ...(title.trim() ? { title } : {}),
         ...(e.url ? { url: e.url } : {}),
-        ...(e.description.trim() ? { description: fill(e.description, vars).slice(0, 4096) } : {}),
+        ...(description.trim() ? { description } : {}),
         ...(hex(e.color) !== undefined ? { color: hex(e.color) } : {}),
-        ...(e.author.trim() ? { author: { name: fill(e.author, vars).slice(0, 256) } } : {}),
-        ...(() => {
-            // A field whose name and value both come out empty (an answer that isn't there) is left out.
-            const fields = e.fields.slice(0, 25).map((f) => ({ name: fill(f.name, vars).slice(0, 256), value: fill(f.value, vars).slice(0, 1024), inline: f.inline }))
-                .filter((f) => f.name.trim() || f.value.trim()).map((f) => ({ ...f, name: f.name || "​", value: f.value || "​" }));
-            return fields.length ? { fields } : {};
-        })(),
+        ...(author.trim() ? { author: { name: author } } : {}),
+        ...(fields.length ? { fields } : {}),
         ...(e.thumbnail ? { thumbnail: { url: files.url(e.thumbnail) } } : {}),
         ...(e.image ? { image: { url: files.url(e.image) } } : {}),
-        ...(e.footer.trim() ? { footer: { text: fill(e.footer, vars).slice(0, 2048) } } : {}),
+        ...(footer.trim() ? { footer: { text: footer } } : {}),
     };
 }
 
