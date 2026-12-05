@@ -43,7 +43,7 @@ describe("rendering", () => {
 
 describe("answers message", () => {
     test("the built-in look (design null) is today's embed with one field per question", () => {
-        const p = answersMessage({ inTicket: true, design: null }, {}, qa(2), "en", "1");
+        const p = answersMessage({ inTicket: true, inWelcome: false, design: null }, {}, qa(2), "en", "1");
         expect((p.embeds![0] as { fields: unknown[] }).fields.length).toBe(2);
     });
     test("a design renders with the answers in it", () => {
@@ -66,7 +66,7 @@ describe("review fixes", () => {
         expect(e.description).toBeUndefined();
     });
     test("a broken saved answers design falls back to the built-in look instead of throwing", () => {
-        const broken = { inTicket: true, design: { format: "components" } as unknown as MessageDesign };
+        const broken = { inTicket: true, inWelcome: false, design: { format: "components" } as unknown as MessageDesign };
         const p = answersMessage(broken, answerVars(qa(1)), qa(1), "en", "1");
         expect(p.embeds?.length).toBe(1);
     });

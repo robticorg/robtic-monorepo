@@ -6,7 +6,7 @@ import { canUse, isOneOf, isStaff, ticketOverwrites } from "@/Permissions";
 import { TicketAuditService } from "./TicketAuditService";
 import { channelSlug, TicketDiscordAdapter } from "./TicketDiscordAdapter";
 import { postStaffAlert } from "./StaffAlert";
-import { answerVars, answersMessage, answersPayload, closedPayload, comePayload, noticeText, sleepPayloads, ticketVars, varsOf, welcomePayload } from "./TicketEmbed";
+import { answerVars, answersMessage, answersPayload, welcomeWithAnswers, closedPayload, comePayload, noticeText, sleepPayloads, ticketVars, varsOf, welcomePayload } from "./TicketEmbed";
 import { renderMessage, type Payload, type Vars } from "@/lib/messagePayload";
 import { TicketStateMachine } from "./TicketState";
 import { archiveTicket } from "./transcript/archive";
@@ -99,8 +99,10 @@ export class TicketServices {
         vars.channel = `<#${channel.id}>`;
 
         await repo.create({ guildId: guild.id, channelId: channel.id, channelName: channel.name, number, panelId, panelName: panel.name, optionId, optionLabel: option.label, ownerId: member.id, answers });
-        await channel.send(welcomePayload(option, vars, member.id) as never).catch((e) => Logger.error(`[Ticket] welcome in ${channel.id}`, e));
-        if (answers.length && option.questions.length && option.answers?.inTicket) {
+        const welcome = welcomeWithAnswers(option, vars, member.id, answers, locale);
+        const { answersInside, ...welcomeMessage } = welcome;
+        await channel.send(welcomeMessage as never).catch((e) => Logger.error(`[Ticket] welcome in ${channel.id}`, e));
+        if (!answersInside && answers.length && option.questions.length && option.answers?.inTicket) {
             // A design that can't be sent (bad picture link, Discord refusing it) falls back to the built-in look.
             await channel.send(answersMessage(option.answers, vars, answers, locale, member.id) as never)
                 .catch(() => channel.send(answersPayload(locale, member.id, answers) as never)).catch(() => null);

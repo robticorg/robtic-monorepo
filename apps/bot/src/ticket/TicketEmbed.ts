@@ -81,6 +81,43 @@ export function answerVars(answers: readonly FormAnswer[]): Vars {
     return vars;
 }
 
+/** Discord's limit for all embed text in one message (every embed together). */
+const MESSAGE_EMBED_TEXT = 6000;
+
+/** Cuts the last embed so all of them together fit Discord's per-message limit. */
+function fitEmbeds(embeds: Record<string, unknown>[]): Record<string, unknown>[] {
+    const len = (e: Record<string, unknown>) => {
+        const f = (e.fields as { name: string; value: string }[] | undefined) ?? [];
+        return String(e.title ?? "").length + String(e.description ?? "").length + String((e.footer as { text?: string } | undefined)?.text ?? "").length
+            + String((e.author as { name?: string } | undefined)?.name ?? "").length + f.reduce((n, x) => n + x.name.length + x.value.length, 0);
+    };
+    const before = embeds.slice(0, -1).reduce((n, e) => n + len(e), 0);
+    const last = { ...embeds[embeds.length - 1]! };
+    let room = Math.max(0, MESSAGE_EMBED_TEXT - before);
+    const keep = (s: string) => { const out = s.slice(0, room); room -= out.length; return out; };
+    if (last.title) last.title = keep(String(last.title));
+    if (last.description) last.description = keep(String(last.description));
+    if (Array.isArray(last.fields)) last.fields = (last.fields as { name: string; value: string; inline?: boolean }[]).map((x) => ({ ...x, name: keep(x.name) || "​", value: keep(x.value) || "​" })).filter((x) => x.name !== "​" || x.value !== "​");
+    if (last.footer) last.footer = { text: keep(String((last.footer as { text?: string }).text ?? "")) };
+    return [...embeds.slice(0, -1), last];
+}
+
+/**
+ * The welcome message, with the answers as a second embed inside it when the option asks for that and the welcome is
+ * an embed (a Components message can't hold one: there the answers stay their own message).
+ */
+export function welcomeWithAnswers(option: TicketOption, vars: Vars, ownerId: string, answers: readonly FormAnswer[], locale: Locale): Payload & { answersInside: boolean } {
+    const p = welcomePayload(option, vars, ownerId);
+    const a = option.answers;
+    if (!a?.inWelcome || option.welcome.format !== "embed" || !answers.length || !option.questions.length) return { ...p, answersInside: false };
+    let extra: Record<string, unknown> | undefined;
+    try {
+        extra = a.design?.format === "embed" ? renderMessage(a.design, vars, []).embeds?.[0] : answersPayload(locale, ownerId, [...answers]).embeds?.[0];
+    } catch { extra = answersPayload(locale, ownerId, [...answers]).embeds?.[0]; }
+    if (!extra) return { ...p, answersInside: false };
+    return { ...p, embeds: fitEmbeds([...(p.embeds ?? []), extra]), answersInside: true };
+}
+
 /** The answers message: the option's design, or Robtic's built-in look when it has none (design null). */
 export function answersMessage(a: TicketAnswers, vars: Vars, answers: readonly FormAnswer[], locale: Locale, ownerId: string): Payload {
     if (!a.design) return answersPayload(locale, ownerId, [...answers]);
