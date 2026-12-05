@@ -32,7 +32,7 @@ export async function finish(inv: Invocation, r: Result) {
     if (r.ok) {
         if (r.payload) await inv.announce(r.payload);
         else if (r.text) await inv.announce(r.text);
-        await inv.reply("✅", r.files);
+        await inv.reply("<:success:1578768618433290352>", r.files);
     } else await inv.reply(r.text, r.files);
 }
 

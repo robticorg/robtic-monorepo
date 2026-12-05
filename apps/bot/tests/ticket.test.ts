@@ -12,7 +12,7 @@ describe("both languages", () => {
         expect(missingArabic()).toEqual([]);
     });
     test("lines fill in their words", () => {
-        expect(t("ar", "claimed", { user: "<@1>" })).toBe("🙋 تولّى <@1> هذه التذكرة.");
+        expect(t("ar", "claimed", { user: "<@1>" })).toBe("<:usercheck:1578768648447721593> تولّى <@1> هذه التذكرة.");
         expect(t("en", "open.created", { channel: "<#2>" })).toContain("<#2>");
     });
 });

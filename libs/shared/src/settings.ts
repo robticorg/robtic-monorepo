@@ -383,7 +383,7 @@ export interface TicketInfoItem {
 }
 
 export const newInfoItem = (panel: string, label = 'Info'): TicketInfoItem => ({
-    id: panelId('n'), label, emoji: 'ℹ️', style: 'secondary', description: '', panelId: panel,
+    id: panelId('n'), label, emoji: '<:shieldinfo:1578768593200480406>', style: 'secondary', description: '', panelId: panel,
 });
 
 /** A block of info buttons in a Components message: a row of buttons, or one menu. */
@@ -1081,18 +1081,18 @@ export const defaultTicketControls = (): TicketControls => ({
     placeholder: 'Ticket options',
     closedPlaceholder: 'Closed ticket options',
     items: {
-        close: item('Close', '🔒', 'danger', ['owner', 'claimer', 'support', 'manager'], 'Close this ticket', { confirm: true }),
-        claim: item('Claim', '🙋', 'success', ['support', 'manager'], 'Take this ticket'),
-        rename: item('Rename', '✏️', 'secondary', ['claimer', 'manager'], 'Change the channel name'),
-        add: item('Add', '➕', 'secondary', ['claimer', 'support', 'manager'], 'Let a member in'),
-        remove: item('Remove', '➖', 'secondary', ['claimer', 'manager'], 'Take a member out'),
-        transfer: item('Transfer', '🔁', 'secondary', ['claimer', 'manager'], 'Give it to another staff member', { shown: false }),
-        transcript: item('Transcript', '📄', 'secondary', ['claimer', 'support', 'manager'], 'Save the conversation'),
+        close: item('Close', '<:padlock:1578768396554739732>', 'danger', ['owner', 'claimer', 'support', 'manager'], 'Close this ticket', { confirm: true }),
+        claim: item('Claim', '<:usercheck:1578768648447721593>', 'success', ['support', 'manager'], 'Take this ticket'),
+        rename: item('Rename', '<:edit:1578768168598507693>', 'secondary', ['claimer', 'manager'], 'Change the channel name'),
+        add: item('Add', '<:add:1578768121748127806>', 'secondary', ['claimer', 'support', 'manager'], 'Let a member in'),
+        remove: item('Remove', '<:delete:1578768154690060329>', 'secondary', ['claimer', 'manager'], 'Take a member out'),
+        transfer: item('Transfer', '<:replay:1578768410572099795>', 'secondary', ['claimer', 'manager'], 'Give it to another staff member', { shown: false }),
+        transcript: item('Transcript', '<:document:1578768158175789267>', 'secondary', ['claimer', 'support', 'manager'], 'Save the conversation'),
         // Who may use them is set on the Come and Sleep pages.
-        come: item('Come', '📣', 'secondary', ['claimer', 'support', 'manager'], 'Call the owner back'),
+        come: item('Come', '<:notification:1578768393501155378>', 'secondary', ['claimer', 'support', 'manager'], 'Call the owner back'),
         sleep: item('Sleep', '💤', 'secondary', ['claimer', 'support', 'manager'], 'Remind the owner'),
-        reopen: item('Reopen', '🔓', 'success', ['claimer', 'support', 'manager'], 'Open it again'),
-        delete: item('Delete', '🗑️', 'danger', ['manager'], 'Delete the channel', { confirm: true, delay: 5 }),
+        reopen: item('Reopen', '<:padlockunlocked:1578768405249400882>', 'success', ['claimer', 'support', 'manager'], 'Open it again'),
+        delete: item('Delete', '<:trash:1578768629367832606>', 'danger', ['manager'], 'Delete the channel', { confirm: true, delay: 5 }),
     },
 });
 
@@ -1157,10 +1157,10 @@ export const defaultWelcome = (): MessageDesign => ({
 export const defaultClosedMessage = (): MessageDesign => ({
     format: 'embed',
     content: '',
-    embed: ticketEmbed({ color: '#da373c', title: '🔒 Ticket closed', description: 'Closed by {closer}.\n**Reason:** {reason}' }),
+    embed: ticketEmbed({ color: '#da373c', title: '<:padlock:1578768396554739732> Ticket closed', description: 'Closed by {closer}.\n**Reason:** {reason}' }),
     accent: '#da373c',
     blocks: [
-        { id: panelId('t'), type: 'text', content: '### 🔒 Ticket closed\nClosed by {closer}.\n**Reason:** {reason}' },
+        { id: panelId('t'), type: 'text', content: '### <:padlock:1578768396554739732> Ticket closed\nClosed by {closer}.\n**Reason:** {reason}' },
         { id: SLOT_ID, type: 'slot' },
     ],
 });
@@ -1168,10 +1168,10 @@ export const defaultClosedMessage = (): MessageDesign => ({
 export const defaultComeMessage = (): MessageDesign => ({
     format: 'embed',
     content: '',
-    embed: ticketEmbed({ title: '📣 You’re needed in your ticket', description: '{staff} from **{server}** is waiting for you in your ticket #{number}.' }),
+    embed: ticketEmbed({ title: '<:notification:1578768393501155378> You’re needed in your ticket', description: '{staff} from **{server}** is waiting for you in your ticket #{number}.' }),
     accent: '#1793ff',
     blocks: [
-        { id: panelId('t'), type: 'text', content: '### 📣 You’re needed in your ticket\n{staff} from **{server}** is waiting for you in your ticket #{number}.' },
+        { id: panelId('t'), type: 'text', content: '### <:notification:1578768393501155378> You’re needed in your ticket\n{staff} from **{server}** is waiting for you in your ticket #{number}.' },
         { id: SLOT_ID, type: 'slot' },
     ],
 });
@@ -1274,21 +1274,21 @@ export const newMessageBlock = (kind: MessageBlockKind, infoPanel?: { id: string
 
 export const defaultDmTranscript = (): TranscriptMessage => ({
     style: 'design',
-    text: '📄 The transcript of your ticket **#{number}** in **{server}**: {link}',
+    text: '<:document:1578768158175789267> The transcript of your ticket **#{number}** in **{server}**: {link}',
     design: {
         ...simpleDesign('Here is the transcript of your ticket **#{number}** in **{server}**.'),
-        embed: { color: '#1793ff', author: '{server}', title: '📄 Your ticket transcript', url: '', description: 'Here is the transcript of your ticket **#{number}** ({channel}).\nOpen it any time with the button below.', fields: [], thumbnail: '', image: '', footer: '' },
+        embed: { color: '#1793ff', author: '{server}', title: '<:document:1578768158175789267> Your ticket transcript', url: '', description: 'Here is the transcript of your ticket **#{number}** ({channel}).\nOpen it any time with the button below.', fields: [], thumbnail: '', image: '', footer: '' },
     },
     attachFile: true,
-    button: { show: true, label: 'Open the transcript', emoji: '📄' },
+    button: { show: true, label: 'Open the transcript', emoji: '<:document:1578768158175789267>' },
 });
 
 export const defaultTranscriptPost = (): TranscriptMessage => ({
     style: 'text',
-    text: '📄 Transcript of **#{channel}**: {link}',
-    design: { ...simpleDesign('📄 Transcript of **#{channel}** (ticket #{number}).'), embed: { color: '#1793ff', author: '', title: '📄 Ticket #{number}', url: '', description: 'The transcript of **#{channel}**.', fields: [], thumbnail: '', image: '', footer: '' } },
+    text: '<:document:1578768158175789267> Transcript of **#{channel}**: {link}',
+    design: { ...simpleDesign('<:document:1578768158175789267> Transcript of **#{channel}** (ticket #{number}).'), embed: { color: '#1793ff', author: '', title: '<:document:1578768158175789267> Ticket #{number}', url: '', description: 'The transcript of **#{channel}**.', fields: [], thumbnail: '', image: '', footer: '' } },
     attachFile: true,
-    button: { show: true, label: 'Open', emoji: '📄' },
+    button: { show: true, label: 'Open', emoji: '<:document:1578768158175789267>' },
 });
 
 /** Older documents kept the DM as a bare design: that becomes the design style, file and button on. */
