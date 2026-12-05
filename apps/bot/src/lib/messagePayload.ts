@@ -107,11 +107,10 @@ const hex = (c: string | null) => (c ? parseInt(c.slice(1), 16) : undefined);
 /** Discord's limit for all text in one embed (title, description, fields, footer, author). */
 const EMBED_TEXT = 6000;
 
-function embedJson(e: PanelEmbed, vars: Vars, files: Files): Record<string, unknown> {
-    // Each part is filled first, then cut to its own limit and to what's left of the embed's total; a part that comes
-    // out empty (an answer that isn't there) is left out.
-    let room = EMBED_TEXT;
-    const take = (raw: string, max: number) => { const s = fill(raw, vars).slice(0, Math.max(0, Math.min(max, room))); room -= s.length; return s; };
+function embedJson(e: PanelEmbed, vars: Vars, files: Files, budget = { room: EMBED_TEXT }): Record<string, unknown> {
+    // Each part is filled first, then cut to its own limit and to what's left of the message's embed total (shared by
+    // every embed in it); a part that comes out empty (an answer that isn't there) is left out.
+    const take = (raw: string, max: number) => { const s = fill(raw, vars).slice(0, Math.max(0, Math.min(max, budget.room))); budget.room -= s.length; return s; };
     const title = take(e.title, 256);
     const description = take(e.description, 4096);
     const author = take(e.author, 256);
@@ -169,7 +168,12 @@ export function renderMessage(m: MessageDesign, vars: Vars, slot: Row[], mention
         };
     }
     const content = m.content.trim() ? fill(m.content, vars).slice(0, 2000) : undefined;
-    return { ...(content ? { content } : {}), embeds: [embedJson(m.embed, vars, files)], components: slot, files: files.list, allowedMentions: mentions };
+    const budget = { room: EMBED_TEXT };
+    const main = embedJson(m.embed, vars, files, budget);
+    // Extra embeds: kept when something is left in them after filling (an embed of only {answers} with no answers goes).
+    const extra = (m.embeds ?? []).slice(0, 9).map((x) => embedJson(x, vars, files, budget))
+        .filter((x) => Object.keys(x).some((k) => k !== "color"));
+    return { ...(content ? { content } : {}), embeds: [main, ...extra], components: slot, files: files.list, allowedMentions: mentions };
 }
 
 /** A plain one-line notice (the bot's own replies), optionally with rows. */

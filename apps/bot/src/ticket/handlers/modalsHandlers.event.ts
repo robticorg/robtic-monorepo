@@ -1,7 +1,7 @@
 import { Events, MessageFlags, type GuildMember, type Interaction } from "discord.js";
 import { Logger } from "@robo/logger";
 import { SettingsRepository } from "@robo/db";
-import { t } from "@robo/shared";
+import { t, answerable } from "@robo/shared";
 import { fromInteraction } from "@/lib/invocation";
 import { ticketService } from "..";
 import { ACTIONS, runControl } from "../actions";
@@ -25,7 +25,7 @@ export default {
                 await interaction.deferReply({ flags: MessageFlags.Ephemeral });
                 const s = await settings.get(interaction.guildId);
                 const option = s.panels.find((p) => p.id === panelId)?.options.find((o) => o.id === optionId);
-                const answers = (option?.questions ?? []).map((q) => ({ question: q.label, answer: answerOf(q, interaction, s.general.language) }));
+                const answers = answerable(option?.questions ?? []).map((q) => ({ question: q.label, answer: answerOf(q, interaction, s.general.language) }));
                 const r = await ticketService.open(interaction.guild, interaction.member as GuildMember, panelId, optionId, answers);
                 await interaction.editReply({ content: r.text, allowedMentions: { parse: [] } });
                 return;

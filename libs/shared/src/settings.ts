@@ -340,6 +340,8 @@ export const TICKET_LIMITS = {
     questions: 5,
     question: 45,
     answer: 4000,
+    /** A plain text block in the form. */
+    plainText: 2000,
     /** A menu question: 25 choices; radio buttons and checkboxes: 10. */
     choices: 25,
     groupChoices: 10,
@@ -439,10 +441,15 @@ export interface MessageDesign {
     /** Embed only: plain text above the embed (mentions ping here, e.g. {user} or {support}). */
     content: string;
     embed: PanelEmbed;
+    /** Embed only: more embeds after the first one, in the same message (Discord allows 10 in all). */
+    embeds?: PanelEmbed[];
     /** Components only: the container's accent colour (null: none). */
     accent: string | null;
     blocks: MessageBlock[];
 }
+
+/** Embeds in one message, the first one included (Discord's limit). */
+export const MAX_EMBEDS = 10;
 
 export const SLOT_ID = 'slot';
 
@@ -637,8 +644,14 @@ export const QUESTION_KINDS = [
     ['user', 'Member', 'Pick a member of the server.'],
     ['role', 'Role', 'Pick a role.'],
     ['file', 'File upload', 'Upload files or pictures.'],
+    ['channel', 'Channel', 'Pick a channel of the server.'],
+    ['text', 'Plain text', 'Text shown in the form. Nothing to answer.'],
 ] as const;
 export type QuestionKind = (typeof QUESTION_KINDS)[number][0];
+/** Parts of a form that ask nothing (plain text): no answer, and not counted in {answer:N}. */
+export const ANSWERLESS_KINDS: readonly QuestionKind[] = ['text'];
+/** The questions that get an answer, in order: what {answer:1}… count. */
+export const answerable = <T extends { kind?: QuestionKind }>(qs: readonly T[]): T[] => qs.filter((q) => !q.kind || !ANSWERLESS_KINDS.includes(q.kind));
 export const CHOICE_KINDS: readonly QuestionKind[] = ['select', 'radio', 'checkboxes'];
 export const TEXT_QUESTION_KINDS: readonly QuestionKind[] = ['short', 'paragraph'];
 
@@ -1327,6 +1340,8 @@ export const newQuestion = (kind: QuestionKind = 'paragraph'): TicketQuestion =>
         case 'user': return { ...base, label: 'Which member?', min: 1, max: 1 };
         case 'role': return { ...base, label: 'Which role?', min: 1, max: 1 };
         case 'file': return { ...base, label: 'Screenshots', required: false, min: 0, max: 3 };
+        case 'channel': return { ...base, label: 'Which channel?', min: 1, max: 1 };
+        case 'text': return { ...base, label: 'Before you start', description: 'Please read the rules before opening a ticket.', required: false, min: 0, max: 1 };
     }
 };
 
@@ -1540,7 +1555,20 @@ function normalizeStaffAlert(x: unknown): TicketStaffAlert {
     return { ...d, ...(o as Partial<TicketStaffAlert>), enabled: o.enabled === true, channelId: (o.channelId as string | null | undefined) ?? null, roleIds: arr(o.roleIds), design: (o.design as MessageDesign | undefined) ?? d.design };
 }
 
+/** Answers kept "inside the welcome message" (2026-12-05): now simply an extra embed of the welcome message. */
+function answersIntoWelcome(o: TicketOption): TicketOption {
+    const a = o.answers;
+    if (!a?.inWelcome) return o;
+    if (o.welcome.format !== 'embed') return { ...o, answers: { ...a, inWelcome: false } };
+    const embed = a.design?.format === 'embed' ? a.design.embed : { color: '#1793ff', author: '', title: '', url: '', description: '{answers}', fields: [], thumbnail: '', image: '', footer: '' };
+    return { ...o, welcome: { ...o.welcome, embeds: [...(o.welcome.embeds ?? []), embed] }, answers: { ...a, inWelcome: false, inTicket: false } };
+}
+
 function normalizeOption(x: unknown, askReason: boolean, was: ItemPlacement): TicketOption {
+    return answersIntoWelcome(normalizeOptionFields(x, askReason, was));
+}
+
+function normalizeOptionFields(x: unknown, askReason: boolean, was: ItemPlacement): TicketOption {
     const o = obj(x);
     const d = newTicketOption(String(o.label ?? 'Support'));
     return {
@@ -1669,7 +1697,8 @@ export function placeSource(g: TicketGeneral, p: TicketPanel | null, o: TicketOp
 export type VariableContext = 'panel' | 'ticket' | 'closed' | 'notice' | 'come' | 'sleep' | 'dm' | 'answers' | 'alert';
 
 /** The answer variables, for an option's questions (none: no answer variables). */
-export function answerVariables(questions: readonly { label: string }[]): [string, string][] {
+export function answerVariables(all: readonly { label: string; kind?: QuestionKind }[]): [string, string][] {
+    const questions = answerable(all);
     if (!questions.length) return [];
     return [
         ['{answers}', 'Every question with its answer'],
@@ -1681,7 +1710,7 @@ export function answerVariables(questions: readonly { label: string }[]): [strin
 }
 
 /** The words a message can use; the bot fills them in. */
-export function ticketVariables(ctx: VariableContext, questions: readonly { label: string }[] = []): readonly (readonly [string, string])[] {
+export function ticketVariables(ctx: VariableContext, questions: readonly { label: string; kind?: QuestionKind }[] = []): readonly (readonly [string, string])[] {
     const server: [string, string] = ['{server}', 'The server’s name'];
     if (ctx === 'panel') return [server];
     const ticket: [string, string][] = [
@@ -1775,6 +1804,7 @@ function messageErrors(m: MessageDesign, where: string): string[] {
         if (blank(e.title) && blank(e.description) && blank(e.image) && !e.fields.length) out.push(`${where}: the embed is empty. Give it a title or a description.`);
         if (e.description.length > PANEL_LIMITS.embedDescription) out.push(`${where}: the description is over ${PANEL_LIMITS.embedDescription} characters.`);
         if (m.content.length > TICKET_LIMITS.content) out.push(`${where}: the text above the embed is over ${TICKET_LIMITS.content} characters.`);
+        if (1 + (m.embeds?.length ?? 0) > MAX_EMBEDS) out.push(`${where}: up to ${MAX_EMBEDS} embeds in one message.`);
     } else {
         const slots = m.blocks.filter((b) => b.type === 'slot').length;
         if (slots !== 1) out.push(`${where}: the buttons block must be there exactly once.`);
@@ -1791,6 +1821,11 @@ function messageErrors(m: MessageDesign, where: string): string[] {
 function questionErrors(q: TicketQuestion, name: string): string[] {
     const out: string[] = [];
     const title = `${name}, “${q.label || 'question'}”`;
+    if (q.kind === 'text') {
+        if (q.label.length > TICKET_LIMITS.question) out.push(`${title}: the heading is over ${TICKET_LIMITS.question} characters.`);
+        if (blank(q.description) || q.description.length > TICKET_LIMITS.plainText) out.push(`${name}: plain text needs its text (up to ${TICKET_LIMITS.plainText.toLocaleString('en')} characters).`);
+        return out;
+    }
     if (blank(q.label) || q.label.length > TICKET_LIMITS.question) out.push(`${name}: each question needs a title up to ${TICKET_LIMITS.question} characters.`);
     if (q.description.length > TICKET_LIMITS.description) out.push(`${title}: the description is over ${TICKET_LIMITS.description} characters.`);
     if (CHOICE_KINDS.includes(q.kind)) {
