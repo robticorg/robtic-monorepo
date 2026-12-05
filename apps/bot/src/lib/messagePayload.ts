@@ -20,7 +20,11 @@ export interface Payload {
 }
 
 /** `{user}` → its value; unknown words stay as they are. */
-export const fill = (text: string, vars: Vars) => text.replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m);
+// Words in braces, including numbered ones like {answer:2}.
+export const fill = (text: string, vars: Vars) => text.replace(/\{(\w+(?::\d+)?)\}/g, (m, k: string) => vars[k] ?? m);
+
+/** Discord's limit for all text in one Components message. */
+const COMPONENTS_TEXT = 4000;
 
 /** A button's or option's emoji: a server emoji `<:name:id>` / `<a:name:id>`, or plain unicode. */
 export function emojiOf(text: string | undefined | null): APIMessageComponentEmoji | undefined {
@@ -100,17 +104,30 @@ class Files {
 
 const hex = (c: string | null) => (c ? parseInt(c.slice(1), 16) : undefined);
 
+/** Discord's limit for all text in one embed (title, description, fields, footer, author). */
+const EMBED_TEXT = 6000;
+
 function embedJson(e: PanelEmbed, vars: Vars, files: Files): Record<string, unknown> {
+    // Each part is filled first, then cut to its own limit and to what's left of the embed's total; a part that comes
+    // out empty (an answer that isn't there) is left out.
+    let room = EMBED_TEXT;
+    const take = (raw: string, max: number) => { const s = fill(raw, vars).slice(0, Math.max(0, Math.min(max, room))); room -= s.length; return s; };
+    const title = take(e.title, 256);
+    const description = take(e.description, 4096);
+    const author = take(e.author, 256);
+    const footer = take(e.footer, 2048);
+    const fields = e.fields.slice(0, 25).map((f) => ({ name: take(f.name, 256), value: take(f.value, 1024), inline: f.inline }))
+        .filter((f) => f.name.trim() || f.value.trim()).map((f) => ({ ...f, name: f.name || "​", value: f.value || "​" }));
     return {
-        ...(e.title.trim() ? { title: fill(e.title, vars).slice(0, 256) } : {}),
+        ...(title.trim() ? { title } : {}),
         ...(e.url ? { url: e.url } : {}),
-        ...(e.description.trim() ? { description: fill(e.description, vars).slice(0, 4096) } : {}),
+        ...(description.trim() ? { description } : {}),
         ...(hex(e.color) !== undefined ? { color: hex(e.color) } : {}),
-        ...(e.author.trim() ? { author: { name: fill(e.author, vars).slice(0, 256) } } : {}),
-        ...(e.fields.length ? { fields: e.fields.slice(0, 25).map((f) => ({ name: fill(f.name, vars) || "​", value: fill(f.value, vars) || "​", inline: f.inline })) } : {}),
+        ...(author.trim() ? { author: { name: author } } : {}),
+        ...(fields.length ? { fields } : {}),
         ...(e.thumbnail ? { thumbnail: { url: files.url(e.thumbnail) } } : {}),
         ...(e.image ? { image: { url: files.url(e.image) } } : {}),
-        ...(e.footer.trim() ? { footer: { text: fill(e.footer, vars).slice(0, 2048) } } : {}),
+        ...(footer.trim() ? { footer: { text: footer } } : {}),
     };
 }
 
@@ -123,13 +140,21 @@ export function renderMessage(m: MessageDesign, vars: Vars, slot: Row[], mention
         const children: Record<string, unknown>[] = [];
         // The controls' menu can sit in a block of its own (moved anywhere); without one it follows the buttons.
         const split = m.blocks.some((b) => b.type === "slotMenu");
+        // Text is cut to what's left of Discord's limit, so a long answer can't make the message fail.
+        let room = COMPONENTS_TEXT;
+        const text = (raw: string) => { const s = fill(raw, vars).slice(0, Math.max(0, room)); room -= s.length; return s; };
         for (const b of m.blocks) {
-            if (b.type === "text" && b.content.trim()) children.push({ type: 10, content: fill(b.content, vars) });
+            if (b.type === "text" && b.content.trim()) {
+                const content = text(b.content);
+                if (content.trim()) children.push({ type: 10, content });
+                // Came out empty: drop it, and a separator right before it (no stray divider).
+                else if ((children[children.length - 1] as { type?: number } | undefined)?.type === 14) children.pop();
+            }
             else if (b.type === "image" && b.url) children.push({ type: 12, items: [{ media: { url: files.url(b.url) } }] });
             else if (b.type === "thumbText" && b.content.trim()) {
                 children.push(b.thumbnail
-                    ? { type: 9, components: [{ type: 10, content: fill(b.content, vars) }], accessory: { type: 11, media: { url: files.url(b.thumbnail) } } }
-                    : { type: 10, content: fill(b.content, vars) });
+                    ? { type: 9, components: [{ type: 10, content: text(b.content) || "​" }], accessory: { type: 11, media: { url: files.url(b.thumbnail) } } }
+                    : { type: 10, content: text(b.content) || "​" });
             } else if (b.type === "separator") children.push({ type: 14, divider: b.divider, spacing: b.spacing });
             else if (b.type === "slot") children.push(...(split ? slot.filter((r) => !isMenuRow(r)) : slot));
             else if (b.type === "slotMenu") children.push(...slot.filter(isMenuRow));

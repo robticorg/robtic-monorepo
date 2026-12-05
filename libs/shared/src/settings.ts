@@ -758,6 +758,12 @@ export interface TicketOption extends TicketPlaces {
     perMember: number;
     /** Questions asked in a popup before the ticket opens (none = it opens straight away). */
     questions: TicketQuestion[];
+    /** The answers message; null: none (deleted). Only used when there are questions. */
+    answers: TicketAnswers | null;
+    /** Call the staff for this option: the server's alert, its own, or none. */
+    staffAlertMode: StaffAlertMode;
+    /** Used when staffAlertMode is 'own'. */
+    staffAlert: TicketStaffAlert;
 
     /** What the bot posts in the new ticket, with the ticket controls in it. */
     welcome: MessageDesign;
@@ -819,7 +825,30 @@ export interface TicketGeneral extends TicketPlaces {
     transcriptPost: TranscriptMessage;
     /** The direct message to the owner with the transcript (when transcriptToOwner). */
     dmTranscript: TranscriptMessage;
+    /** Call the staff: the alert posted in a staff channel when a ticket opens (options may use their own). */
+    staffAlert: TicketStaffAlert;
 }
+
+/** Call the staff: when a ticket opens, a message in a staff channel with a Go to ticket button. */
+export interface TicketStaffAlert {
+    enabled: boolean;
+    channelId: Snowflake | null;
+    /** Mentioned when the alert is posted (nobody else is pinged). */
+    roleIds: Snowflake[];
+    design: MessageDesign;
+}
+
+/** The form answers as their own message (options with questions). */
+export interface TicketAnswers {
+    /** Post it in the ticket, under the welcome message. */
+    inTicket: boolean;
+    /** Null: Robtic's built-in look (the intro line in the server's language, one field per question). */
+    design: MessageDesign | null;
+}
+
+export const STAFF_ALERT_MODES = [['server', 'Server default'], ['own', 'Its own'], ['off', 'Off']] as const;
+export type StaffAlertMode = (typeof STAFF_ALERT_MODES)[number][0];
+export const STAFF_ALERT_LIMITS = { roles: 10 } as const;
 
 /** How a transcript is sent: plain text or a designed message, with or without the HTML file and a link button. */
 export interface TranscriptMessage {
@@ -1191,6 +1220,40 @@ export const defaultCommands = (): Record<TicketCommand, TicketCommandSetting> =
 
 export const noPlaces = (): TicketPlaces => ({ categoryId: null, closedCategoryId: null, logChannelId: null, transcriptChannelId: null });
 
+const EDIT = '<:edit:1578768168598507693>';
+const BELL = '<:notification:1578768393501155378>';
+const DOC = '<:document:1578768158175789267>';
+
+/** The answers message for a new option: Components, every answer under a heading. */
+export const defaultAnswersDesign = (): MessageDesign => ({
+    format: 'components',
+    content: '',
+    embed: { color: '#1793ff', author: '', title: `${EDIT} Answers`, url: '', description: '{answers}', fields: [], thumbnail: '', image: '', footer: '' },
+    accent: '#1793ff',
+    blocks: [{ id: panelId('t'), type: 'text', content: `### ${EDIT} Answers\n{answers}` }, { id: SLOT_ID, type: 'slot' }],
+});
+
+export const defaultAnswers = (): TicketAnswers => ({ inTicket: true, design: defaultAnswersDesign() });
+
+/** Call the staff, off until a channel is picked. The answers block is dropped by the bot when there are none. */
+export const defaultStaffAlert = (): TicketStaffAlert => ({
+    enabled: false,
+    channelId: null,
+    roleIds: [],
+    design: {
+        format: 'components',
+        content: '',
+        embed: { color: '#1793ff', author: '', title: `${BELL} New ticket #{number}`, url: '', description: '{user} opened {channel} · {option}\n\n{answers}', fields: [], thumbnail: '', image: '', footer: '' },
+        accent: '#1793ff',
+        blocks: [
+            { id: panelId('t'), type: 'text', content: `### ${BELL} New ticket #{number}\n{user} opened {channel} · {option}` },
+            { id: panelId('s'), type: 'separator', divider: true, spacing: 1 },
+            { id: panelId('t'), type: 'text', content: '{answers}' },
+            { id: SLOT_ID, type: 'slot' },
+        ],
+    },
+});
+
 export function newTicketOption(label = 'Support', emoji = '🎫'): TicketOption {
     return {
         id: panelId('o'),
@@ -1208,6 +1271,9 @@ export function newTicketOption(label = 'Support', emoji = '🎫'): TicketOption
         noManager: false,
         perMember: 1,
         questions: [],
+        answers: defaultAnswers(),
+        staffAlertMode: 'server',
+        staffAlert: defaultStaffAlert(),
         welcome: defaultWelcome(),
         closed: defaultClosedMessage(),
         permissions: defaultTicketPermissions(),
@@ -1272,7 +1338,8 @@ export const newMessageBlock = (kind: MessageBlockKind, infoPanel?: { id: string
     }
 };
 
-export const defaultDmTranscript = (): TranscriptMessage => ({
+/** The defaults before Components (2026-12-05): a server still on one of them gets the new default. */
+export const OLD_DM_TRANSCRIPT: TranscriptMessage = ({
     style: 'design',
     text: '<:document:1578768158175789267> The transcript of your ticket **#{number}** in **{server}**: {link}',
     design: {
@@ -1283,7 +1350,7 @@ export const defaultDmTranscript = (): TranscriptMessage => ({
     button: { show: true, label: 'Open the transcript', emoji: '<:document:1578768158175789267>' },
 });
 
-export const defaultTranscriptPost = (): TranscriptMessage => ({
+export const OLD_TRANSCRIPT_POST: TranscriptMessage = ({
     style: 'text',
     text: '<:document:1578768158175789267> Transcript of **#{channel}**: {link}',
     design: { ...simpleDesign('<:document:1578768158175789267> Transcript of **#{channel}** (ticket #{number}).'), embed: { color: '#1793ff', author: '', title: '<:document:1578768158175789267> Ticket #{number}', url: '', description: 'The transcript of **#{channel}**.', fields: [], thumbnail: '', image: '', footer: '' } },
@@ -1291,12 +1358,46 @@ export const defaultTranscriptPost = (): TranscriptMessage => ({
     button: { show: true, label: 'Open', emoji: '<:document:1578768158175789267>' },
 });
 
+export const defaultDmTranscript = (): TranscriptMessage => ({
+    ...OLD_DM_TRANSCRIPT,
+    design: {
+        format: 'components',
+        content: '',
+        embed: OLD_DM_TRANSCRIPT.design.embed,
+        accent: '#1793ff',
+        blocks: [{ id: 't', type: 'text', content: `### ${DOC} Your ticket transcript\nHere is the transcript of your ticket **#{number}** in **{server}** ({channel}).\nOpen it any time with the button below.` }, { id: SLOT_ID, type: 'slot' }],
+    },
+});
+
+export const defaultTranscriptPost = (): TranscriptMessage => ({
+    ...OLD_TRANSCRIPT_POST,
+    style: 'design',
+    design: {
+        format: 'components',
+        content: '',
+        embed: OLD_TRANSCRIPT_POST.design.embed,
+        accent: '#1793ff',
+        blocks: [{ id: 't', type: 'text', content: `### ${DOC} Ticket #{number}\nThe transcript of **#{channel}**.` }, { id: SLOT_ID, type: 'slot' }],
+    },
+});
+
 /** Older documents kept the DM as a bare design: that becomes the design style, file and button on. */
-function normalizeTranscriptMessage(x: unknown, d: TranscriptMessage): TranscriptMessage {
+/** The same defaults as saved before the app's icon emojis (2026-11-16 to 2026-12-05): 📄 in place of the icon. */
+const paperOf = (m: TranscriptMessage): TranscriptMessage => JSON.parse(JSON.stringify(m).replaceAll('<:document:1578768158175789267>', '📄')) as TranscriptMessage;
+
+function normalizeTranscriptMessage(x: unknown, d: TranscriptMessage, oldDefault: TranscriptMessage): TranscriptMessage {
     const o = obj(x);
     if (typeof o.format === 'string') return { ...d, style: 'design', design: o as unknown as MessageDesign };
     if (!o.style) return d;
-    return { ...d, ...(o as Partial<TranscriptMessage>), button: { ...d.button, ...obj(o.button) } };
+    const value = { ...d, ...(o as Partial<TranscriptMessage>), button: { ...d.button, ...obj(o.button) } };
+    // Never changed from the old default: the new (Components) default. Anything the owner changed stays.
+    const untouched = [oldDefault, paperOf(oldDefault)].some((old) => sameJson({ ...old, ...(o as Partial<TranscriptMessage>), button: { ...old.button, ...obj(o.button) } }, old));
+    return untouched ? d : value;
+}
+
+function sameJson(a: unknown, b: unknown): boolean {
+    const norm = (v: unknown): unknown => (Array.isArray(v) ? v.map(norm) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v as object).sort().map((k) => [k, norm((v as Record<string, unknown>)[k])])) : v);
+    return JSON.stringify(norm(a)) === JSON.stringify(norm(b));
 }
 
 export const defaultSleep = (): TicketSleep => ({
@@ -1310,7 +1411,7 @@ export const defaultSleep = (): TicketSleep => ({
 });
 
 export const defaultTicketSettings = (): TicketSettings => ({
-    general: { language: 'en', prefix: '!', ...noPlaces(), transcriptToOwner: true, blacklistRoleIds: [], supportRoleIds: [], managerRoleIds: [], nextNumber: 1, staffPoints: { enabled: true, perClaim: 1 }, lifecycle: defaultLifecycle(), transcriptPost: defaultTranscriptPost(), dmTranscript: defaultDmTranscript() },
+    general: { language: 'en', prefix: '!', ...noPlaces(), transcriptToOwner: true, blacklistRoleIds: [], supportRoleIds: [], managerRoleIds: [], nextNumber: 1, staffPoints: { enabled: true, perClaim: 1 }, lifecycle: defaultLifecycle(), transcriptPost: defaultTranscriptPost(), dmTranscript: defaultDmTranscript(), staffAlert: defaultStaffAlert() },
     sleep: defaultSleep(),
     panels: [],
     come: defaultCome(),
@@ -1431,6 +1532,12 @@ export const withoutEmojiTags = (text: string) => text.replace(EMOJI_TAG, ' ').r
 
 const cleanLabel = <T extends { label: string; emoji: string }>(x: T): T => ({ ...x, ...splitLabelEmoji(String(x.label ?? ''), String(x.emoji ?? '')) });
 
+function normalizeStaffAlert(x: unknown): TicketStaffAlert {
+    const d = defaultStaffAlert();
+    const o = obj(x);
+    return { ...d, ...(o as Partial<TicketStaffAlert>), enabled: o.enabled === true, channelId: (o.channelId as string | null | undefined) ?? null, roleIds: arr(o.roleIds), design: (o.design as MessageDesign | undefined) ?? d.design };
+}
+
 function normalizeOption(x: unknown, askReason: boolean, was: ItemPlacement): TicketOption {
     const o = obj(x);
     const d = newTicketOption(String(o.label ?? 'Support'));
@@ -1443,6 +1550,10 @@ function normalizeOption(x: unknown, askReason: boolean, was: ItemPlacement): Ti
         managerRoleIds: arr(o.managerRoleIds),
         noManager: o.noManager === true,
         questions: arr(o.questions).map(normalizeQuestion),
+        // Saved before the answers message existed: Robtic's built-in look, posted in the ticket (nothing changes).
+        answers: o.answers === null ? null : o.answers === undefined ? { inTicket: true, design: null } : { inTicket: obj(o.answers).inTicket !== false, design: (obj(o.answers).design as MessageDesign | null | undefined) ?? null },
+        staffAlertMode: o.staffAlertMode === 'own' || o.staffAlertMode === 'off' ? o.staffAlertMode : 'server',
+        staffAlert: normalizeStaffAlert(o.staffAlert),
         welcome: infoAsBlock(obj(o.controls).info, (o.welcome as MessageDesign | undefined) ?? d.welcome),
         closed: (o.closed as MessageDesign | undefined) ?? d.closed,
         permissions: normalizePermissions(o.permissions),
@@ -1485,7 +1596,7 @@ export function normalizeTicketSettings(raw: unknown): TicketSettings {
     const come = obj(r.come);
     const commands = obj(r.commands);
     return {
-        general: { ...d.general, ...(general as Partial<TicketGeneral>), blacklistRoleIds: arr(g.blacklistRoleIds), supportRoleIds: arr(g.supportRoleIds), managerRoleIds: arr(g.managerRoleIds), staffPoints: { ...d.general.staffPoints, ...obj(g.staffPoints) } as TicketGeneral['staffPoints'], lifecycle: { ...d.general.lifecycle, ...pickKnown(obj(g.lifecycle), d.general.lifecycle) }, transcriptPost: normalizeTranscriptMessage(g.transcriptPost, d.general.transcriptPost), dmTranscript: normalizeTranscriptMessage(g.dmTranscript, d.general.dmTranscript) },
+        general: { ...d.general, ...(general as Partial<TicketGeneral>), blacklistRoleIds: arr(g.blacklistRoleIds), supportRoleIds: arr(g.supportRoleIds), managerRoleIds: arr(g.managerRoleIds), staffPoints: { ...d.general.staffPoints, ...obj(g.staffPoints) } as TicketGeneral['staffPoints'], lifecycle: { ...d.general.lifecycle, ...pickKnown(obj(g.lifecycle), d.general.lifecycle) }, transcriptPost: normalizeTranscriptMessage(g.transcriptPost, d.general.transcriptPost, OLD_TRANSCRIPT_POST), dmTranscript: normalizeTranscriptMessage(g.dmTranscript, d.general.dmTranscript, OLD_DM_TRANSCRIPT), staffAlert: normalizeStaffAlert(g.staffAlert) },
         sleep: { ...d.sleep, ...(obj(r.sleep) as Partial<TicketSleep>), roleIds: arr(obj(r.sleep).roleIds), who: Array.isArray(obj(r.sleep).who) ? (obj(r.sleep).who as TicketTarget[]) : d.sleep.who },
         panels: arr(r.panels).map((p) => normalizePanel(p, askReason)),
         come: { ...d.come, ...(come as Partial<TicketCome>), roleIds: arr(come.roleIds), button: { ...d.come.button, ...obj(come.button) } },
@@ -1553,10 +1664,22 @@ export function placeSource(g: TicketGeneral, p: TicketPanel | null, o: TicketOp
 
 /* ------------------------------------------------------------------ variables */
 
-export type VariableContext = 'panel' | 'ticket' | 'closed' | 'notice' | 'come' | 'sleep' | 'dm';
+export type VariableContext = 'panel' | 'ticket' | 'closed' | 'notice' | 'come' | 'sleep' | 'dm' | 'answers' | 'alert';
+
+/** The answer variables, for an option's questions (none: no answer variables). */
+export function answerVariables(questions: readonly { label: string }[]): [string, string][] {
+    if (!questions.length) return [];
+    return [
+        ['{answers}', 'Every question with its answer'],
+        ...questions.slice(0, 5).flatMap((q, i): [string, string][] => [
+            [`{answer:${i + 1}}`, `The answer to “${q.label || `Question ${i + 1}`}”`],
+            [`{question:${i + 1}}`, `“${q.label || `Question ${i + 1}`}” (the question)`],
+        ]),
+    ];
+}
 
 /** The words a message can use; the bot fills them in. */
-export function ticketVariables(ctx: VariableContext): readonly (readonly [string, string])[] {
+export function ticketVariables(ctx: VariableContext, questions: readonly { label: string }[] = []): readonly (readonly [string, string])[] {
     const server: [string, string] = ['{server}', 'The server’s name'];
     if (ctx === 'panel') return [server];
     const ticket: [string, string][] = [
@@ -1573,7 +1696,7 @@ export function ticketVariables(ctx: VariableContext): readonly (readonly [strin
     if (ctx === 'come') return [...ticket, ['{staff}', 'Mentions who called them']];
     if (ctx === 'sleep') return [...ticket, ['{staff}', 'Mentions who answered last (or used /sleep)'], ['{time}', 'How long until it closes']];
     if (ctx === 'dm') return [['{number}', 'The ticket number'], ['{channel}', 'The ticket channel’s name'], ['{server}', 'The server’s name'], ['{link}', 'The transcript link']];
-    return ticket;
+    return [...ticket, ...answerVariables(questions)];
 }
 
 /** Kept for older imports: the ticket message's words. */
@@ -1634,6 +1757,14 @@ export function panelFromTemplate(t: Pick<TicketTemplate, 'panel' | 'guildId' | 
 /* ------------------------------------------------------------------ checks */
 
 const blank = (s: string) => !s.trim();
+
+function staffAlertErrors(a: TicketStaffAlert, where: string): string[] {
+    const out: string[] = [];
+    if (a.enabled && !a.channelId) out.push(`${where}: pick the channel the alert goes to.`);
+    if ((a.roleIds ?? []).length > STAFF_ALERT_LIMITS.roles) out.push(`${where}: mention at most ${STAFF_ALERT_LIMITS.roles} roles.`);
+    if (a.design) out.push(...messageErrors(a.design, where));
+    return out;
+}
 
 function messageErrors(m: MessageDesign, where: string): string[] {
     const out: string[] = [];
@@ -1727,6 +1858,8 @@ export function validateTicketOption(o: TicketOption): string[] {
     out.push(...slotErrors(OPEN_ACTIONS.filter((a) => o.controls.items[a].shown).map((a) => o.controls.items[a].placement), `${name} controls`));
     out.push(...lifecycleErrors(o.lifecycle, name));
     out.push(...messageErrors(o.welcome, `${name} ticket message`));
+    if (o.answers?.design) out.push(...messageErrors(o.answers.design, `${name} answers message`));
+    if (o.staffAlertMode === 'own' && o.staffAlert) out.push(...staffAlertErrors(o.staffAlert, `${name} Call the staff`));
     out.push(...messageErrors(o.closed, `${name} closed message`));
     return out;
 }
@@ -1756,6 +1889,7 @@ export function validateTicketSection(section: TicketSectionKey, value: unknown)
         const sp = g.staffPoints;
         if (!sp || typeof sp.enabled !== 'boolean' || !Number.isInteger(sp.perClaim) || sp.perClaim < 1 || sp.perClaim > 100) out.push('Staff points for a claim are 1 to 100.');
         out.push(...lifecycleErrors(g.lifecycle ?? {}, 'Closing defaults'));
+        if (g.staffAlert) out.push(...staffAlertErrors(g.staffAlert, 'Call the staff'));
         for (const [m, where] of [[g.transcriptPost, 'The transcript channel message'], [g.dmTranscript, 'The transcript direct message']] as const) {
             if (!m) continue;
             if (m.style === 'design') out.push(...messageErrors(m.design, where));

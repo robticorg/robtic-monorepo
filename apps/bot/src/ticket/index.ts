@@ -5,7 +5,8 @@ import { resolvePlaces, t, type TicketAction, type TicketPlaces, resolveLifecycl
 import { canUse, isOneOf, isStaff, ticketOverwrites } from "@/Permissions";
 import { TicketAuditService } from "./TicketAuditService";
 import { channelSlug, TicketDiscordAdapter } from "./TicketDiscordAdapter";
-import { answersPayload, closedPayload, comePayload, noticeText, sleepPayloads, ticketVars, varsOf, welcomePayload } from "./TicketEmbed";
+import { postStaffAlert } from "./StaffAlert";
+import { answerVars, answersMessage, answersPayload, closedPayload, comePayload, noticeText, sleepPayloads, ticketVars, varsOf, welcomePayload } from "./TicketEmbed";
 import { renderMessage, type Payload, type Vars } from "@/lib/messagePayload";
 import { TicketStateMachine } from "./TicketState";
 import { archiveTicket } from "./transcript/archive";
@@ -67,6 +68,9 @@ async function refreshPermissions(channel: TextChannel, ctx: TicketContext, clos
 /** Last !come per ticket channel, for the wait between two calls. */
 const lastCome = new Map<string, number>();
 
+/** The ticket number as shown everywhere (0042). */
+const numberOf = (ctx: TicketContext) => (typeof ctx.ticket.number === "number" ? String(ctx.ticket.number).padStart(4, "0") : null);
+
 export class TicketServices {
     /** Opens a ticket of a panel's option for this member (after its questions, when it has some). */
     async open(guild: Guild, member: GuildMember, panelId: string, optionId: string, answers: { question: string; answer: string }[] = []): Promise<Result> {
@@ -84,7 +88,8 @@ export class TicketServices {
         if (open) return no(t(locale, "open.limit", { count: open.length, channels: open.map((id) => `<#${id}>`).join(" ") }));
 
         const number = await settingsRepo.nextNumber(guild.id);
-        const vars = ticketVars(guild, member, option, number);
+        // The answer variables work in the welcome message, the answers message and the staff alert.
+        const vars = { ...ticketVars(guild, member, option, number), ...answerVars(option.questions.length ? answers : []) };
         const pattern = option.channelName || "ticket-{number}";
         // Server emoji tags (<a:name:id>) would land in the name as long text: names keep only words.
         const name = channelSlug(withoutEmojiTags(pattern.replace(/\{(\w+)\}/g, (m, k: string) => (k === "user" || k === "username" ? member.user.username : vars[k] ?? m))));
@@ -95,8 +100,13 @@ export class TicketServices {
 
         await repo.create({ guildId: guild.id, channelId: channel.id, channelName: channel.name, number, panelId, panelName: panel.name, optionId, optionLabel: option.label, ownerId: member.id, answers });
         await channel.send(welcomePayload(option, vars, member.id) as never).catch((e) => Logger.error(`[Ticket] welcome in ${channel.id}`, e));
-        if (answers.length) await channel.send(answersPayload(locale, member.id, answers) as never).catch(() => null);
-        await audit.log(guild, places.logChannelId, "log.opened", { user: mention(member.id), channel: `<#${channel.id}>`, option: option.label });
+        if (answers.length && option.questions.length && option.answers?.inTicket) {
+            // A design that can't be sent (bad picture link, Discord refusing it) falls back to the built-in look.
+            await channel.send(answersMessage(option.answers, vars, answers, locale, member.id) as never)
+                .catch(() => channel.send(answersPayload(locale, member.id, answers) as never)).catch(() => null);
+        }
+        await postStaffAlert(guild, s.general, option, vars, channel.id);
+        await audit.log(guild, places.logChannelId, "opened", { by: mention(member.id), ticket: `<#${channel.id}>`, option: option.label, number: vars.number ?? null });
         Logger.success(`Ticket #${number} opened in ${guild.id} by ${member.id}`);
         return ok(t(locale, "open.created", { channel: `<#${channel.id}>` }));
     }
@@ -109,7 +119,7 @@ export class TicketServices {
         await refreshPermissions(channel, { ...ctx, ticket: updated ?? ctx.ticket }, true);
         await discord.move(channel, places.closedCategoryId);
         if (ctx.option) await channel.send(closedPayload(locale, ctx.option, await varsOf(channel.guild, ctx), member.id, reason) as never).catch((e) => Logger.warn(`[Ticket] closed message: ${e}`));
-        await audit.log(channel.guild, places.logChannelId, "log.closed", { user: mention(member.id), name: channel.name });
+        await audit.log(channel.guild, places.logChannelId, "closed", { by: mention(member.id), ticket: `**${channel.name}**`, option: ctx.ticket.optionLabel ?? null, number: numberOf(ctx) });
         await archiveTicket(channel.guild, channel.id, { post: true }).catch((e) => Logger.error(`[Ticket] transcript of ${channel.id}`, e));
         // Auto-delete: remember when, and say so in the ticket (the sweep deletes it, even after a restart).
         const life = resolveLifecycle(ctx.settings.general, ctx.option);
@@ -126,7 +136,7 @@ export class TicketServices {
         const updated = await repo.update(channel.id, { status: "open", closedAt: null, closedBy: null, closeReason: null, deleteAt: null });
         await refreshPermissions(channel, { ...ctx, ticket: updated ?? ctx.ticket }, false);
         if (places.closedCategoryId && channel.parentId === places.closedCategoryId) await discord.move(channel, places.categoryId);
-        await audit.log(channel.guild, places.logChannelId, "log.reopened", { user: mention(member.id), channel: `<#${channel.id}>` });
+        await audit.log(channel.guild, places.logChannelId, "reopened", { by: mention(member.id), ticket: `<#${channel.id}>`, option: ctx.ticket.optionLabel ?? null, number: numberOf(ctx) });
         return noticeOk(ctx, "reopen", await varsOf(channel.guild, ctx), { staff: mention(member.id) });
     }
 
@@ -144,7 +154,7 @@ export class TicketServices {
         }
         // A backup for the timer below: if the bot restarts during the wait, the auto-delete sweep removes it instead.
         await repo.update(channel.id, { deleteAt: new Date(Date.now() + seconds * 1000 + 60_000) });
-        await audit.log(channel.guild, placesOf(ctx).logChannelId, "log.deleted", { user: mention(member.id), name: channel.name });
+        await audit.log(channel.guild, placesOf(ctx).logChannelId, "deleted", { by: mention(member.id), ticket: `**${channel.name}**`, option: ctx.ticket.optionLabel ?? null, number: numberOf(ctx) });
         setTimeout(() => void discord.deleteChannel(channel), seconds * 1000);
         const custom = ctx.option?.controls.items.delete.notice.trim();
         if (custom) return noticeOk(ctx, "delete", await varsOf(channel.guild, ctx), { staff: mention(member.id) });
@@ -160,7 +170,7 @@ export class TicketServices {
         const updated = await repo.update(channel.id, { claimerId });
         if (claimerId) await repo.addParticipant(channel.id, member.id, "claimer");
         await refreshPermissions(channel, { ...ctx, ticket: updated ?? ctx.ticket });
-        if (claimerId) await audit.log(channel.guild, placesOf(ctx).logChannelId, "log.claimed", { user: mention(member.id), channel: `<#${channel.id}>` });
+        if (claimerId) await audit.log(channel.guild, placesOf(ctx).logChannelId, "claimed", { by: mention(member.id), ticket: `<#${channel.id}>`, option: ctx.ticket.optionLabel ?? null, number: numberOf(ctx) });
         // Robtic Staff link: points for the claim (in the background; the claim never waits for it).
         if (claimerId) void sendClaimPoints(ctx.settings, channel.guild.id, member.id, { channelId: channel.id, number: ctx.ticket.number });
         return noticeOk(ctx, "claim", await varsOf(channel.guild, ctx), { staff: mention(member.id) }, claimerId ? undefined : "unclaimed");

@@ -6,7 +6,7 @@ import { SettingsRepository, TicketRepository, TranscriptRepository, type Transc
 import { resolvePlaces, t, TRANSCRIPT_FORMAT, type TicketTranscriptDocument, type TranscriptMessage, type TranscriptMessageView, type TranscriptUser } from "@robo/shared";
 import { exportFilename, transcriptHtml } from "@robo/transcript/html";
 import { keepPictures } from "./r2";
-import { renderMessage, type Row } from "@/lib/messagePayload";
+import { emojiOf, renderMessage, type Row } from "@/lib/messagePayload";
 
 // A ticket's transcript: every captured message folded into one self-contained document (Credora's archive builder,
 // adapted to tickets), saved under an unguessable id, then sent where the server wants it: the transcript channel, the
@@ -133,14 +133,21 @@ export async function buildDocument(guild: Guild, channelId: string, transcriptI
  * the transcript channel and the owner. Returns its id, link and the file to attach.
  */
 /** A transcript message as the dashboard set it: text or a design, the HTML file if wanted, a link button if wanted. */
-function transcriptMessage(m: TranscriptMessage, vars: Record<string, string>, url: string | null, file: { attachment: Buffer; name: string }) {
-    const button: Row[] = m.button.show && url ? [{ type: 1, components: [{ type: 2, style: 5, url, ...(m.button.label.trim() ? { label: m.button.label.trim().slice(0, 80) } : {}), ...(m.button.emoji.trim() ? { emoji: { name: m.button.emoji.trim() } } : {}) }] }] : [];
+export function transcriptMessage(m: TranscriptMessage, vars: Record<string, string>, url: string | null, file: { attachment: Buffer; name: string }) {
+    // emojiOf turns a custom emoji tag (<:document:id>) into { name, id }; as a bare name Discord refuses the message.
+    const emoji = emojiOf(m.button.emoji.trim());
+    const button: Row[] = m.button.show && url ? [{ type: 1, components: [{ type: 2, style: 5, url, ...(m.button.label.trim() ? { label: m.button.label.trim().slice(0, 80) } : {}), ...(emoji ? { emoji } : {}) }] }] : [];
     const files = m.attachFile ? [file] : [];
     if (m.style === "text") {
         const content = m.text.replace(/\{(\w+)\}/g, (x, k: string) => vars[k] ?? x).slice(0, 2000) || " ";
         return { content, components: button, files, allowedMentions: { parse: [] } };
     }
     const p = renderMessage(m.design, vars, button, { users: [], roles: [] });
+    // A Components message shows an attached file only through a File block that points at it.
+    if (p.flags && files.length) {
+        const box = p.components[0] as { components: Record<string, unknown>[] } | undefined;
+        box?.components.push({ type: 13, file: { url: `attachment://${file.name}` } });
+    }
     return { ...p, files: [...(p.files ?? []), ...files] };
 }
 
