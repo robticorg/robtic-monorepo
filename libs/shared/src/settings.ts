@@ -842,6 +842,8 @@ export interface TicketStaffAlert {
 export interface TicketAnswers {
     /** Post it in the ticket, under the welcome message. */
     inTicket: boolean;
+    /** Embed welcome messages only: the answers as a second embed inside the welcome message (above its buttons). */
+    inWelcome: boolean;
     /** Null: Robtic's built-in look (the intro line in the server's language, one field per question). */
     design: MessageDesign | null;
 }
@@ -1233,7 +1235,7 @@ export const defaultAnswersDesign = (): MessageDesign => ({
     blocks: [{ id: panelId('t'), type: 'text', content: `### ${EDIT} Answers\n{answers}` }, { id: SLOT_ID, type: 'slot' }],
 });
 
-export const defaultAnswers = (): TicketAnswers => ({ inTicket: true, design: defaultAnswersDesign() });
+export const defaultAnswers = (): TicketAnswers => ({ inTicket: true, inWelcome: false, design: defaultAnswersDesign() });
 
 /** Call the staff, off until a channel is picked. The answers block is dropped by the bot when there are none. */
 export const defaultStaffAlert = (): TicketStaffAlert => ({
@@ -1551,7 +1553,7 @@ function normalizeOption(x: unknown, askReason: boolean, was: ItemPlacement): Ti
         noManager: o.noManager === true,
         questions: arr(o.questions).map(normalizeQuestion),
         // Saved before the answers message existed: Robtic's built-in look, posted in the ticket (nothing changes).
-        answers: o.answers === null ? null : o.answers === undefined ? { inTicket: true, design: null } : { inTicket: obj(o.answers).inTicket !== false, design: (obj(o.answers).design as MessageDesign | null | undefined) ?? null },
+        answers: o.answers === null ? null : o.answers === undefined ? { inTicket: true, inWelcome: false, design: null } : { inTicket: obj(o.answers).inTicket !== false, inWelcome: obj(o.answers).inWelcome === true, design: (obj(o.answers).design as MessageDesign | null | undefined) ?? null },
         staffAlertMode: o.staffAlertMode === 'own' || o.staffAlertMode === 'off' ? o.staffAlertMode : 'server',
         staffAlert: normalizeStaffAlert(o.staffAlert),
         welcome: infoAsBlock(obj(o.controls).info, (o.welcome as MessageDesign | undefined) ?? d.welcome),

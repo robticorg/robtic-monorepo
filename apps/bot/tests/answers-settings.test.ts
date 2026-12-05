@@ -9,7 +9,7 @@ describe("answers message settings", () => {
     test("an option saved before answers existed keeps the built-in look and posts in the ticket", () => {
         const { answers: _a, staffAlertMode: _m, staffAlert: _s, ...old } = newTicketOption() as unknown as Record<string, unknown>;
         const o = withOption(old).panels[0]!.options[0]!;
-        expect(o.answers).toEqual({ inTicket: true, design: null });
+        expect(o.answers).toEqual({ inTicket: true, inWelcome: false, design: null });
         expect(o.staffAlertMode).toBe("server");
     });
     test("a new option gets a Components answers design using {answers}", () => {
