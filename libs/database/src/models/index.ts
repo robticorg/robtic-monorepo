@@ -68,6 +68,8 @@ const ticketSchema = new Schema(
         transcriptSentAt: { type: Date, default: null },
         /** Closed with auto-delete on: when the channel goes (a sweep deletes it; reopening clears it). */
         deleteAt: { type: Date, default: null },
+        /** When the ticket's channel was deleted (by the bot or by hand). Closed and still in Discord: null. */
+        deletedAt: { type: Date, default: null },
         /** Sleep: since when the last message isn't the owner's (null: the owner wrote last), when the reminder went, and
          *  when the ticket closes for no answer (set by the reminder or by /sleep). */
         ownerQuietSince: { type: Date, default: null },
