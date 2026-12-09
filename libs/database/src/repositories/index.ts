@@ -110,8 +110,11 @@ export class TicketRepository {
     }
 
     /** The channel is gone: the ticket stays (for its transcript), marked closed. */
+    /** The ticket's channel is gone: an open ticket becomes closed, and every ticket is marked deleted (dashboard counts). */
     async channelGone(channelId: string) {
-        await TicketModel.updateOne({ channelId, status: 'open' }, { $set: { status: 'closed', closedAt: new Date(), closeReason: 'channel deleted' } });
+        const now = new Date();
+        await TicketModel.updateOne({ channelId, status: 'open' }, { $set: { status: 'closed', closedAt: now, closeReason: 'channel deleted' } });
+        await TicketModel.updateOne({ channelId, deletedAt: null }, { $set: { deletedAt: now } });
     }
 
     isTicket(channelId: string) {
